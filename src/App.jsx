@@ -6,11 +6,11 @@ import {
   setChecking,
   updateAdminProfile,
   withSavedAdminPreferences,
-} from "./authSlice.js";
-import { api, apiMessage } from "./lib/api.js";
-import PaymentManagementPage from "./PaymentManagementPage.jsx";
-import PartnerApplicationsPage from "./PartnerApplicationsPage.jsx";
-import TopUpReviewPage from "./TopUpReviewPage.jsx";
+} from "./store/index.js";
+import { api, apiMessage } from "./lib/index.js";
+import PaymentManagementPage from "./pages/PaymentManagementPage.jsx";
+import PartnerApplicationsPage from "./pages/PartnerApplicationsPage.jsx";
+import TopUpReviewPage from "./pages/TopUpReviewPage.jsx";
 
 function navigate(path) {
   window.history.pushState({}, "", path);

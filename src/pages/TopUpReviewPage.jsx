@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { api, apiMessage } from "./lib/api.js";
+import { api, apiMessage } from "../lib/index.js";
 
 const money = (paisa) =>
   `৳${(Number(paisa || 0) / 100).toLocaleString("en-BD", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;

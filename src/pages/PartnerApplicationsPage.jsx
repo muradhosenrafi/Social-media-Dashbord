@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { api, apiMessage } from "./lib/api.js";
+import { api, apiMessage } from "../lib/index.js";
 
 export default function PartnerApplicationsPage() {
   const [applications, setApplications] = useState([]);

@@ -28,3 +28,14 @@ The Attention ticker reads its enabled messages from the public API and updates 
 Identity documents are stored as private verification records and returned only by admin-protected routes. The previous frontend verification flow kept demo results in browser storage and did not retain uploaded images in MongoDB, so existing members must submit their ID and selfie again before they can be reviewed here. New uploads are limited to 4 MB per image.
 
 Useful next sections for operating DateNexa are content moderation, reports and safety review, member account actions, analytics, and security/audit logs.
+
+## Source folder map (`src/`)
+
+- `src/main.jsx` — App entry point (Redux Provider + `App.jsx`).
+- `src/App.jsx` — Top-level route switcher & admin session guard.
+- `src/store/` — Redux store and auth slice (`store.js`, `authSlice.js`, `index.js`).
+- `src/constants/` — Sidebar navigation configuration (`navigation.js`, `index.js`).
+- `src/lib/` — API client, client-side router helpers, and date/currency formatters (`api.js`, `router.jsx`, `format.js`, `index.js`).
+- `src/layout/` — Shared dashboard shell (`DashboardLayout.jsx`, `Sidebar.jsx`, `Topbar.jsx`, `index.js`).
+- `src/components/` — Presentational components & modals grouped by area (`common/`, `users/`, `payments/`).
+- `src/pages/` — Route pages (`AuthPage.jsx`, `OverviewPage.jsx`, `UsersPage.jsx`, `PartnerApplicationsPage.jsx`, `TopUpReviewPage.jsx`, `PaymentManagementPage.jsx`, `AttentionPage.jsx`, `SettingsPage.jsx`, `index.js`).

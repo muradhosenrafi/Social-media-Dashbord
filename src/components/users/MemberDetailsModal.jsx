@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { api, apiMessage, formatDate } from "../../lib/index.js";
 import { DetailField } from "../common/index.js";
 
-export default function MemberDetailsModal({ userId, onClose, onReviewed }) {
+export default function MemberDetailsModal({ userId, onClose, onReviewed, onDeleted }) {
   const [data, setData] = useState(null);
   const [documents, setDocuments] = useState(null);
   const [busy, setBusy] = useState(true);
@@ -12,6 +12,7 @@ export default function MemberDetailsModal({ userId, onClose, onReviewed }) {
   const [nidNumber, setNidNumber] = useState("");
   const [savingNid, setSavingNid] = useState(false);
   const [message, setMessage] = useState("");
+  const [deleting, setDeleting] = useState(false);
 
   useEffect(() => {
     let active = true;
@@ -126,6 +127,24 @@ export default function MemberDetailsModal({ userId, onClose, onReviewed }) {
       setError(apiMessage(requestError));
     } finally {
       setSavingNid(false);
+    }
+  };
+
+  const deleteMember = async () => {
+    if (!member || deleting) return;
+    const confirmation = window.prompt(
+      `This permanently deletes @${member.username} and all linked profile, identity, social, and settled payment data. Active bookings, unresolved payments, or wallet balances must be cleared first. Type DELETE to continue.`,
+    );
+    if (confirmation !== "DELETE") return;
+    setDeleting(true);
+    setError("");
+    setMessage("");
+    try {
+      await api(`/api/admin/users/${encodeURIComponent(userId)}`, { method: "DELETE" });
+      onDeleted?.();
+    } catch (requestError) {
+      setError(apiMessage(requestError));
+      setDeleting(false);
     }
   };
 
@@ -278,6 +297,13 @@ export default function MemberDetailsModal({ userId, onClose, onReviewed }) {
                 />
               </label>
               {message && <div className="form-message success">{message}</div>}
+            </div>
+            <div className="detail-section account-delete-section">
+              <h3>Permanently delete account</h3>
+              <p>This removes the member, identity documents, profile media, posts, friendships, notifications, and settled account records. Active financial activity must be resolved first.</p>
+              <button type="button" className="account-delete-button" onClick={deleteMember} disabled={deleting || saving || savingNid}>
+                {deleting ? "Deleting account…" : "Delete member and all linked data"}
+              </button>
             </div>
           </div>
         )}

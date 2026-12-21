@@ -185,6 +185,10 @@ export default function UsersPage() {
           userId={selectedId}
           onClose={() => setSelectedId(null)}
           onReviewed={() => setRefresh((current) => current + 1)}
+          onDeleted={() => {
+            setSelectedId(null);
+            setRefresh((current) => current + 1);
+          }}
         />
       )}
     </>

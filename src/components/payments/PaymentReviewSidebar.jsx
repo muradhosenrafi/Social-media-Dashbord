@@ -69,8 +69,16 @@ export default function PaymentReviewSidebar({
             <strong>{selected.providerTransactionId || "Not provided"}</strong>
             <span>Booking reference</span>
             <strong>{selected.bookingReference}</strong>
+            {selected.postTitle && <><span>Post title</span><strong>{selected.postTitle}</strong></>}
+            <span>Partner</span>
+            <strong>{selected.partner?.name || "—"}</strong>
+            <span>Completion confirmations</span>
+            <strong>Client {selected.clientConfirmedAt ? "✓" : "pending"} · Partner {selected.partnerConfirmedAt ? "✓" : "pending"}</strong>
             <span>Amount</span>
             <strong>{money(selected.amount)}</strong>
+            {selected.refundReason && <><span>{selected.refundInitiatedBy ? "Admin refund reason" : "Member refund reason"}</span><strong className="refund-reason">{selected.refundReason}</strong></>}
+            {selected.refundRequestedAt && <><span>Refund requested</span><strong>{new Date(selected.refundRequestedAt).toLocaleString()}</strong></>}
+            {selected.refundAmount > 0 && <><span>Amount returned</span><strong>{money(selected.refundAmount)}</strong><span>10% retained</span><strong>{money(selected.refundFeeAmount)}</strong></>}
             <span>Payment method</span>
             <strong>{selected.method}</strong>
           </div>
@@ -92,11 +100,24 @@ export default function PaymentReviewSidebar({
             <textarea
               value={note}
               onChange={(event) => setNote(event.target.value)}
-              placeholder="Optional audit note"
+              placeholder={selected.status === "REFUND_PENDING" ? "Required: explain your refund decision" : ["VERIFIED", "HELD", "RELEASE_PENDING", "DISPUTED", "RELEASED"].includes(selected.status) ? "Required for refund: enter the reason / admin note" : "Optional audit note"}
               rows="2"
             />
           </label>
           <div className="finance-action-stack">
+            {selected.status === "REFUND_PENDING" && !(selected.clientConfirmedAt && selected.partnerConfirmedAt) && (
+              <>
+                <p className="finance-hint">Approve returns 90% of the original payment to the payer's main wallet. The other 10% is retained.</p>
+                <button className="approve" disabled={busy || !note.trim()} onClick={() => onRunPaymentAction("refund_approve")}>✓ Approve refund</button>
+                <button className="reject" disabled={busy || !note.trim()} onClick={() => onRunPaymentAction("refund_reject")}>× Reject refund</button>
+              </>
+            )}
+            {["HELD", "DISPUTED", "RELEASE_PENDING"].includes(selected.status) && selected.provider === "datenexa_wallet" && !(selected.clientConfirmedAt && selected.partnerConfirmedAt) && (
+              <>
+                <p className="finance-hint">Admin can refund directly without a member request or Support ticket. 90% goes to the payer's main wallet; 10% is retained.</p>
+                <button className="reject" disabled={busy || note.trim().length < 5} onClick={() => onRunPaymentAction("refund_issue")}>↩ Refund 90% to main balance</button>
+              </>
+            )}
             {selected.status === "PENDING_VERIFICATION" && (
               <>
                 <button
@@ -133,9 +154,20 @@ export default function PaymentReviewSidebar({
                 Flag dispute
               </button>
             )}
+            {selected.status === "DISPUTED" && selected.provider === "datenexa_wallet" && (
+              <button
+                className="hold"
+                disabled={busy || !note.trim()}
+                onClick={() => onRunPaymentAction("return_to_hold")}
+                title={!note.trim() ? "Enter an Admin review note first" : "Restore the verified wallet reserve to HELD"}
+              >
+                Return to hold
+              </button>
+            )}
             <small>
-              Verification records an external provider check. A database status does not hold,
-              move, or release money.
+              {selected.provider === "datenexa_wallet"
+                ? "This is a DateNexa wallet reserve. Disputes pause release for Admin review; confirm both parties' completion timestamps before closing a case."
+                : "Verification records an external provider check. A database status does not hold, move, or release provider funds."}
             </small>
           </div>
         </div>

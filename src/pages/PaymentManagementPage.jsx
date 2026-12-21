@@ -10,10 +10,16 @@ import {
 const PAGE_TITLES = {
   payments: "Payment Management",
   withdrawals: "Withdrawals",
-  refunds: "Refund Requests",
+  refunds: "Refund Management",
   disputes: "Disputes",
   reports: "Payment Reports",
 };
+
+function refundAmounts(amount) {
+  const grossPaisa = Math.max(0, Math.round(Number(amount || 0) * 100));
+  const feePaisa = Math.round(grossPaisa * 0.1);
+  return { grossAmount: grossPaisa / 100, feeAmount: feePaisa / 100, refundAmount: (grossPaisa - feePaisa) / 100 };
+}
 
 export default function PaymentManagementPage({ section = "payments" }) {
   const [overview, setOverview] = useState(null);
@@ -42,7 +48,7 @@ export default function PaymentManagementPage({ section = "payments" }) {
     setError("");
     const statusFilter =
       tab === "refunds"
-        ? "&status=REFUND_PENDING,REFUNDED"
+        ? "&provider=datenexa_wallet&refundEligible=true&status=HELD,RELEASE_PENDING,DISPUTED,REFUND_PENDING"
         : tab === "disputes"
           ? "&status=DISPUTED"
           : "";
@@ -77,8 +83,9 @@ export default function PaymentManagementPage({ section = "payments" }) {
     };
   }, [page, search, tab, reload]);
 
-  async function runPaymentAction(action) {
-    if (!selected) return;
+  async function runPaymentAction(action, target = selected) {
+    if (!target) return;
+    const actionNote = note.trim() || (action === "refund_issue" || action === "refund_approve" ? "Admin issued a 90% wallet refund; 10% retained." : "");
     setError("");
     setNotice("");
     if (["verify", "hold"].includes(action) && !evidence.trim()) {
@@ -89,27 +96,47 @@ export default function PaymentManagementPage({ section = "payments" }) {
       );
       return;
     }
+    if (action === "return_to_hold" && !note.trim()) {
+      setError("Enter an Admin review note before returning the disputed payment to hold.");
+      return;
+    }
+    if (["refund_approve", "refund_reject", "refund_issue"].includes(action) && actionNote.length < 5) {
+      setError("Enter an Admin decision note of at least 5 characters for this refund.");
+      return;
+    }
     if (action === "hold" && !window.confirm("Only continue if the payment provider confirms these funds are held.")) return;
     if (action === "verify" && !window.confirm("Have you checked this transaction with the payment provider?")) return;
+    if (action === "return_to_hold" && !window.confirm("Return this disputed DateNexa wallet payment to HELD? It will remain reserved until both parties confirm.")) return;
+    if (action === "refund_approve" && !window.confirm(`Approve a 90% refund of ${money(target.amount)} to ${target.payer?.name || "this payer"}'s main wallet? The other 10% will be retained.`)) return;
+    if (action === "refund_reject" && !window.confirm("Reject this refund and restore the payment's previous status?")) return;
+    if (action === "refund_issue") {
+      const amounts = refundAmounts(target.amount);
+      if (!window.confirm(`Refund ${money(amounts.refundAmount)} (90%) to ${target.payer?.name || "this payer"}'s main wallet from ${money(target.amount)}? ${money(amounts.feeAmount)} (10%) will be retained.`)) return;
+    }
     setBusy(true);
     try {
-      const result = await api(`/api/admin/payments/${selected.id}/action`, {
+      const result = await api(`/api/admin/payments/${target.id}/action`, {
         method: "PATCH",
         headers: { "Idempotency-Key": crypto.randomUUID() },
         body: JSON.stringify({
           action,
           evidenceReference: evidence.trim(),
-          note: note.trim(),
+          note: actionNote,
           providerCustodyConfirmed: action === "hold",
         }),
       });
       setNotice(
         action === "verify"
           ? "Provider check recorded. Payment is verified; funds have not been held."
+          : action === "refund_issue"
+            ? "90% refund credited to the payer's main wallet; 10% retained."
+          : action === "refund_approve"
+            ? "90% refund approved to the payer's main wallet; 10% retained."
           : `Payment marked ${statusLabel(result.payment.status)}.`,
       );
       setEvidence("");
       setNote("");
+      setSelected(result.payment || target);
       setReload((value) => value + 1);
     } catch (requestError) {
       setError(apiMessage(requestError));
@@ -181,7 +208,7 @@ export default function PaymentManagementPage({ section = "payments" }) {
       : tab === "disputes"
         ? "Disputed payments"
         : tab === "refunds"
-          ? "Refund requests"
+          ? "Member wallet refunds"
           : "Recent transactions";
 
   return (
@@ -193,7 +220,7 @@ export default function PaymentManagementPage({ section = "payments" }) {
           <p>Review recorded transactions and audited manual actions.</p>
         </div>
         <span className="integration-pill">
-          <i /> Booking custody disabled
+          <i /> Wallet reserve · gateway pending
         </span>
       </header>
       {error && <div className="form-message error" role="alert">{error}</div>}
@@ -202,7 +229,7 @@ export default function PaymentManagementPage({ section = "payments" }) {
         <StatCard icon="▣" label="Pending verification" value={overview?.pendingVerification ?? "—"} tone="purple" />
         <StatCard icon="↗" label="Pending wallet top-ups" value={overview?.pendingTopUps ?? "—"} tone="amber" />
         <StatCard icon="৳" label="Client wallet available" value={money((overview?.walletAvailablePaisa || 0) / 100)} tone="green" />
-        <StatCard icon="⬟" label="Legacy payment records marked held" value={money(overview?.paymentHeld)} tone="amber" />
+        <StatCard icon="⬟" label="Recorded held transactions" value={money(overview?.paymentHeld)} tone="amber" />
       </div>
 
       <div className="payment-main-grid">
@@ -253,8 +280,20 @@ export default function PaymentManagementPage({ section = "payments" }) {
                       <th>PARTNER</th>
                       <th>DESTINATION</th>
                       <th>AMOUNT</th>
+                      <th>PARTNER WALLET CHECK</th>
                       <th>STATUS</th>
                       <th>REQUESTED</th>
+                      <th>ACTION</th>
+                    </>
+                  ) : tab === "refunds" ? (
+                    <>
+                      <th>MEMBER</th>
+                      <th>PAYMENT</th>
+                      <th>PAID</th>
+                      <th>MAIN BALANCE</th>
+                      <th>10% RETAINED</th>
+                      <th>90% TO MAIN BALANCE</th>
+                      <th>STATUS</th>
                       <th>ACTION</th>
                     </>
                   ) : (
@@ -295,22 +334,51 @@ export default function PaymentManagementPage({ section = "payments" }) {
                           )}
                         </td>
                         <td>{money(item.amount)}</td>
+                        <td><small>Available after request: {money((item.walletAvailablePaisa || 0) / 100)}</small><br /><small>Held total: {money((item.walletHeldPaisa || 0) / 100)}</small><br /><small className={item.reserveVerified ? "text-emerald-700" : "text-red-700"}>{item.reserveVerified ? `Reserved for this request: ${money((item.reservedPaisa || 0) / 100)} ✓` : "No matching wallet reserve — payout blocked"}</small></td>
                         <td><PaymentStatusBadge value={item.status} /></td>
                         <td>{dateTime(item.createdAt)}</td>
                         <td className="finance-actions">
                           {item.status === "PENDING" && (
                             <>
-                              <button className="approve" onClick={() => runWithdrawalAction(item, "approve")} disabled={busy}>Approve</button>
+                              <button className="approve" onClick={() => runWithdrawalAction(item, "approve")} disabled={busy || !item.reserveVerified}>Approve</button>
                               <button className="reject" onClick={() => runWithdrawalAction(item, "reject")} disabled={busy}>Reject</button>
                             </>
                           )}
                           {item.status === "APPROVED" && (
-                            <button onClick={() => runWithdrawalAction(item, "mark_paid")} disabled={busy}>Record payout</button>
+                            <button onClick={() => runWithdrawalAction(item, "mark_paid")} disabled={busy || !item.reserveVerified}>Record payout</button>
                           )}
                         </td>
                       </tr>
                     ))
-                  : records.map((item) => (
+                  : tab === "refunds" ? records.map((item) => {
+                      const amounts = refundAmounts(item.amount);
+                      const alreadyRefunded = item.status === "REFUNDED";
+                      const awaitingReview = item.status === "REFUND_PENDING";
+                      const refundAction = awaitingReview ? "refund_approve" : "refund_issue";
+                      const bothConfirmed = Boolean(item.clientConfirmedAt && item.partnerConfirmedAt);
+                      const allowed = !bothConfirmed && (awaitingReview || ["HELD", "RELEASE_PENDING", "DISPUTED"].includes(item.status));
+                      return (
+                      <tr key={item.id} className={selected?.id === item.id ? "selected" : ""} onClick={() => setSelected(item)}>
+                        <td>
+                          <div className="finance-member">
+                            {item.payer?.avatar ? <img src={item.payer.avatar} alt="" /> : <span>{item.payer?.name?.[0] || "M"}</span>}
+                            {item.payer?.name || "Member"}
+                          </div>
+                          <small className="refund-member-meta">{item.payer?.email || "—"}</small>
+                          <small className="refund-member-meta">{[item.payer?.username && `@${item.payer.username}`, item.payer?.accountType].filter(Boolean).join(" · ")}</small>
+                        </td>
+                        <td><div>{item.bookingReference}</div><small>{item.paymentType === "dating" ? item.postTitle || "Dating payment" : item.paymentType}</small></td>
+                        <td>{money(amounts.grossAmount)}</td>
+                        <td>{money((item.payerWalletAvailablePaisa || 0) / 100)}</td>
+                        <td>{money(alreadyRefunded ? item.refundFeeAmount : amounts.feeAmount)}</td>
+                        <td>{money(alreadyRefunded ? item.refundAmount : amounts.refundAmount)}</td>
+                        <td><PaymentStatusBadge value={item.status} /></td>
+                        <td onClick={(event) => event.stopPropagation()}>
+                          {alreadyRefunded ? <button disabled>Refunded</button> : allowed ? <button className="approve" disabled={busy} onClick={() => runPaymentAction(refundAction, item)}>{awaitingReview ? "Approve 90%" : "Refund 90%"}</button> : <button className="view-payment" onClick={() => setSelected(item)}>View</button>}
+                        </td>
+                      </tr>
+                      );
+                    }) : records.map((item) => (
                       <tr key={item.id} className={selected?.id === item.id ? "selected" : ""} onClick={() => setSelected(item)}>
                         <td>{item.providerTransactionId || item.bookingReference}</td>
                         <td>
@@ -319,7 +387,7 @@ export default function PaymentManagementPage({ section = "payments" }) {
                             {item.payer?.name || "Member"}
                           </div>
                         </td>
-                        <td>{item.method}</td>
+                        <td><div>{item.paymentType === "dating" ? "Dating request" : item.method}</div>{item.postTitle && <small>{item.postTitle}</small>}</td>
                         <td>{money(item.amount)}</td>
                         <td><PaymentStatusBadge value={item.status} /></td>
                         <td>{dateTime(item.createdAt)}</td>
@@ -338,16 +406,16 @@ export default function PaymentManagementPage({ section = "payments" }) {
                     ))}
                 {!busy && !error && (tab === "withdrawals" ? withdrawals.length : records.length) === 0 && (
                   <tr>
-                    <td colSpan="7" className="finance-empty">
+                    <td colSpan={tab === "refunds" ? 8 : 7} className="finance-empty">
                       <span>▣</span>
-                      <strong>No saved {tab === "withdrawals" ? "withdrawal requests" : "payment records"} yet</strong>
-                      <small>This view uses database records. No sample transactions are being shown.</small>
+                      <strong>{tab === "refunds" ? "No eligible wallet payment records yet" : `No saved ${tab === "withdrawals" ? "withdrawal requests" : "payment records"} yet`}</strong>
+                      <small>{tab === "refunds" ? "Eligible paid members appear here; each refund returns 90% to their main wallet and retains 10%." : "This view uses database records. No sample transactions are being shown."}</small>
                     </td>
                   </tr>
                 )}
                 {busy && (
                   <tr>
-                    <td colSpan="7" className="finance-loading">Loading finance records…</td>
+                    <td colSpan={tab === "refunds" ? 8 : 7} className="finance-loading">Loading finance records…</td>
                   </tr>
                 )}
               </tbody>

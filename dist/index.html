@@ -3,14 +3,22 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <meta name="theme-color" content="#f7f8fc" />
+    <meta name="theme-color" content="#f8fafc" />
     <meta name="description" content="Private DateNexa administrator dashboard" />
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Playfair+Display:wght@500;600;700&display=swap" rel="stylesheet" />
     <title>DateNexa Admin Dashboard</title>
-    <script type="module" crossorigin src="/assets/index-Ca3rKQSA.js"></script>
-    <link rel="stylesheet" crossorigin href="/assets/index-DQUJxrIT.css">
+    <script>
+      try {
+        const savedTheme = localStorage.getItem("datenexa-admin-theme") || "system";
+        if (!localStorage.getItem("datenexa-admin-theme")) localStorage.setItem("datenexa-admin-theme", savedTheme);
+        const dark = savedTheme === "dark" || (savedTheme === "system" && matchMedia("(prefers-color-scheme: dark)").matches);
+        document.documentElement.dataset.theme = dark ? "dark" : "light";
+      } catch {}
+    </script>
+    <script type="module" crossorigin src="/assets/index-CZrEfHRD.js"></script>
+    <link rel="stylesheet" crossorigin href="/assets/index-Nhx_nVqm.css">
   </head>
   <body>
     <div id="root"></div>

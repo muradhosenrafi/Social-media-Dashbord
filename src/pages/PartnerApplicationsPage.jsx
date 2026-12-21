@@ -103,8 +103,10 @@ export default function PartnerApplicationsPage() {
                   <td>
                     <textarea
                       aria-label={`Review reason for ${profile.name}`}
+                      aria-required="true"
                       maxLength={1000}
                       value={reasons[profile.id] || ""}
+                      placeholder="Enter why you are approving or rejecting this application."
                       onChange={(event) =>
                         setReasons({
                           ...reasons,
@@ -117,14 +119,14 @@ export default function PartnerApplicationsPage() {
                     <div className="finance-actions">
                       <button
                         className="approve"
-                        disabled={busy}
+                        disabled={busy || !(reasons[profile.id] || "").trim()}
                         onClick={() => review(profile, "approve")}
                       >
                         Approve
                       </button>
                       <button
                         className="reject"
-                        disabled={busy}
+                        disabled={busy || !(reasons[profile.id] || "").trim()}
                         onClick={() => review(profile, "reject")}
                       >
                         Reject
